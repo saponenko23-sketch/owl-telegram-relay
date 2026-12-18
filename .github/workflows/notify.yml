@@ -1,0 +1,42 @@
+name: Owl · сообщение в Telegram
+
+# Отправка сообщения в Telegram через GitHub Actions.
+# Нужно потому, что с телефона-сервера api.telegram.org недоступен.
+on:
+  workflow_dispatch:
+    inputs:
+      message:
+        description: 'Текст сообщения (HTML)'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Отправить в Telegram
+        env:
+          TG_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TG_CHAT: ${{ secrets.TELEGRAM_CHAT_ID }}
+          MSG: ${{ inputs.message }}
+        run: |
+          node - <<'NODE'
+          (async () => {
+            const token = process.env.TG_TOKEN || '';
+            const chat = process.env.TG_CHAT || '';
+            const text = String(process.env.MSG || '').slice(0, 4000);
+            if (!token || !chat) { console.error('нет секретов TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID'); process.exit(1); }
+            const res = await fetch('https://api.telegram.org/bot' + token + '/sendMessage', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ chat_id: chat, text, parse_mode: 'HTML', disable_web_page_preview: true })
+            });
+            const j = await res.json().catch(() => ({}));
+            console.log('telegram:', res.status, JSON.stringify(j).slice(0, 300));
+            if (!j || !j.ok) process.exit(1);
+          })().catch(e => { console.error(e.message); process.exit(1); });
+          NODE
